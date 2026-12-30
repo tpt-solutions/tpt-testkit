@@ -13,7 +13,7 @@ Add it under `[dev-dependencies]`, and enable only the features you use:
 
 ```toml
 [dev-dependencies]
-tpt-testkit = { git = "https://github.com/tpt-solutions/tpt-testkit", tag = "v0.1.0" }
+tpt-testkit = { git = "https://github.com/tpt-solutions/tpt-testkit", tag = "v1.0.0" }
 ```
 
 The crate is distributed through git, not crates.io.

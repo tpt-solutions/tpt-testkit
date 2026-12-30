@@ -15,7 +15,7 @@ Enable the `suite` feature of `tpt-testkit` in your `[dev-dependencies]`:
 
 ```toml
 [dev-dependencies]
-tpt-testkit = { git = "https://github.com/tpt-solutions/tpt-testkit", tag = "v0.1.0", features = ["suite"] }
+tpt-testkit = { git = "https://github.com/tpt-solutions/tpt-testkit", tag = "v1.0.0", features = ["suite"] }
 ```
 
 Then, in a test file:

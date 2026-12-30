@@ -19,7 +19,7 @@ Add it under `[dev-dependencies]` only:
 
 ```toml
 [dev-dependencies]
-tpt-testkit = { git = "https://github.com/tpt-solutions/tpt-testkit", tag = "v0.1.0" }
+tpt-testkit = { git = "https://github.com/tpt-solutions/tpt-testkit", tag = "v1.0.0" }
 ```
 
 Feature flags on `tpt-testkit`: `golden` (default), `bench`, `fuzz`, `suite`,
