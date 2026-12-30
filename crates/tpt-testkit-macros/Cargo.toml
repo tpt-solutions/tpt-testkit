@@ -1,11 +1,15 @@
 [package]
 name = "tpt-testkit-macros"
+description = "Procedural macros for tpt-testkit: generates one test per file in a compatibility suite manifest (dev-dependency only)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+readme = "README.md"
+keywords = ["proc-macro", "testing", "test-generation", "suite", "codegen"]
+categories = ["development-tools::procedural-macro-helpers", "development-tools::testing"]
 
 [lib]
 proc-macro = true
