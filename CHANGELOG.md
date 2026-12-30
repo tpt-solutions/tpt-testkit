@@ -51,7 +51,7 @@ All notable changes to this project are documented here. The format follows
 - Fuzz engine: deterministic in-process mutation loop (`fuzz::Engine`) with feature-driven corpus
   growth, `minimize` / `minimize_crash` (1-minimal shrinking), `dedup` / `unknown_groups` (crash
   signatures that ignore digits and hex), `minimize_corpus`, and `read_corpus` / `save_corpus`.
-  Scheduled workflow `.github/workflows/fuzz.yml` runs it nightly with a persisted corpus.
+  Scheduled workflow `.github/workflows/fuzz.yml` runs it weekly with a persisted corpus.
 - `tpt-testkit-cli crash-dedup`: groups a JSON crash report by signature and fails on groups not
   in a known-signature list. The engine integration test writes the report via `TPT_FUZZ_REPORT`.
 - Suite downloads via the system `curl` (`suite::fetch_with_curl`, HTTPS only), a `build.rs`

@@ -64,7 +64,7 @@ the seeds.
 
 ## Scheduled CI
 
-`.github/workflows/fuzz.yml` runs `tests/fuzz_engine.rs` every night for 500,000 executions. It
+`.github/workflows/fuzz.yml` runs `tests/fuzz_engine.rs` every Sunday for 500,000 executions. It
 is configured by environment variables:
 
 | Variable | Meaning |

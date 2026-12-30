@@ -58,7 +58,7 @@ Org: `tpt-solutions` (repository URLs and sibling-crate git deps).
 - [x] Shared dictionaries: JSON tokens, PDF keywords, Unicode scripts, CSV
 - [x] Malformed-input generator: truncation, invalid UTF-8, out-of-bounds lengths, etc.
 - [x] Harness templates for crates — `docs/fuzz.md`
-- [x] GitHub Actions: continuous / scheduled fuzzing with corpus caching — `.github/workflows/fuzz.yml` (nightly; confirmed running on GitHub)
+- [x] GitHub Actions: continuous / scheduled fuzzing with corpus caching — `.github/workflows/fuzz.yml` (weekly since the schedule change; confirmed running on GitHub)
 - [x] Milestone: tpt-doc and tpt-data-parsers fuzzing continuously in CI — *merged in both repos (`testkit/` crate + `.github/workflows/testkit.yml`, nightly corpus-cached fuzz); first CI runs were still in progress when recorded*
 
 ## Phase 4 — Property (weeks 8–9)
@@ -81,7 +81,7 @@ Org: `tpt-solutions` (repository URLs and sibling-crate git deps).
 - [x] Decide a policy for noisy bench failures on shared runners (confirmation rerun vs. dedicated runner)
 - [x] Rename or move the sancov CI job: it is labelled "nightly" but runs on every push and PR
 - [x] Clear the false "modified" entries from line-ending noise (24 files; real change is 3 `Cargo.toml` metadata blocks), then commit or discard those metadata blocks
-- [x] Prune the fuzz corpus cache: the key is unique per run, so a new cache is written every night
+- [x] Prune the fuzz corpus cache: the key is unique per run, so a new cache is written every run
 
 ### Engine and CLI
 - [x] Fuzz parent scheduling: weight parents by the rarity of the features they reached, not uniform
