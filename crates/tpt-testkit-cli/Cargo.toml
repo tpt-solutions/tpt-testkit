@@ -1,15 +1,20 @@
 [package]
 name = "tpt-testkit-cli"
+description = "Command-line tool for tpt-testkit: benchmark summaries, baseline regression comparison and crash deduplication for CI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+readme = "README.md"
+keywords = ["cli", "benchmark", "regression", "fuzzing", "ci"]
+categories = ["command-line-utilities", "development-tools::testing"]
 
 [lints]
 workspace = true
 
 [dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

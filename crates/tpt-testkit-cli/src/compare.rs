@@ -157,6 +157,30 @@ fn compare_pair(base: &Entry, cur: &Entry, thresholds: Thresholds) -> Row {
     }
 }
 
+/// The machine-readable form written by `bench-compare --format json`. The schema is
+/// `schemas/bench-compare.schema.json`.
+#[must_use]
+pub fn to_json(report: &Report) -> serde_json::Value {
+    let rows: Vec<_> = report
+        .rows
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "name": r.name,
+                "baseline_ns": r.baseline_ns,
+                "current_ns": r.current_ns,
+                "change_pct": r.change_pct,
+                "status": r.status.label(),
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "regressions": report.regressions(),
+        "missing": report.missing(),
+        "rows": rows,
+    })
+}
+
 /// Fixed-width text table for terminals and CI logs.
 #[must_use]
 pub fn render_text(report: &Report) -> String {

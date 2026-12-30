@@ -108,6 +108,61 @@ pub fn dedup(report_path: &Path, known_path: Option<&Path>) -> Result<Outcome, S
     })
 }
 
+/// What [`harvest`] did.
+#[derive(Debug, Serialize)]
+pub struct Harvest {
+    /// Output schema version.
+    pub schema: u32,
+    /// File names written, for example `crash-0123456789abcdef.bin`.
+    pub written: Vec<String>,
+    /// Unknown groups whose file already existed in the output directory.
+    pub already_present: usize,
+    /// Groups skipped because their signature is in the known list.
+    pub known: usize,
+}
+
+/// Writes the shortest input of every group that is not known to `out` as
+/// `crash-<signature>.bin`.
+///
+/// Files that already exist are left alone, so re-running a harvest never rewrites a regression
+/// input someone may have edited. The output is raw bytes, so `tpt_testkit::fuzz::read_corpus` can
+/// replay it directly.
+///
+/// # Errors
+///
+/// Returns the same errors as [`dedup`], plus I/O errors from writing the files.
+pub fn harvest(
+    report_path: &Path,
+    out: &Path,
+    known_path: Option<&Path>,
+) -> Result<Harvest, String> {
+    let outcome = dedup(report_path, known_path)?;
+    fs::create_dir_all(out).map_err(|e| format!("cannot create {}: {e}", out.display()))?;
+    let mut result = Harvest {
+        schema: 1,
+        written: Vec::new(),
+        already_present: 0,
+        known: 0,
+    };
+    for group in &outcome.groups {
+        if group.known {
+            result.known += 1;
+            continue;
+        }
+        let name = format!("crash-{}.bin", group.signature);
+        let path = out.join(&name);
+        if path.exists() {
+            result.already_present += 1;
+            continue;
+        }
+        let bytes = from_hex(&group.smallest_hex)
+            .ok_or_else(|| format!("invalid hex for signature {}", group.signature))?;
+        fs::write(&path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        result.written.push(name);
+    }
+    Ok(result)
+}
+
 /// Renders the outcome as plain text, one line per group.
 pub fn render_text(outcome: &Outcome) -> String {
     let mut out = format!(
