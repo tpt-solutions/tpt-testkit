@@ -1,0 +1,55 @@
+# Posts a summary of golden fixture changes on each pull request, so reviewers see what moved
+# without reading raw JSON. The comment is created once and then edited on every push.
+name: Golden diff
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  golden-diff:
+    name: summarise fixture changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          path: head
+
+      - name: Checkout base commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - uses: dtolnay/rust-toolchain@1.97.0
+
+      - name: Build the CLI from the PR head
+        working-directory: head
+        run: cargo build --release -p tpt-testkit-cli
+
+      - name: Summarise fixture changes
+        working-directory: head
+        run: |
+          target/release/tpt-testkit-cli golden-diff --base ../base --head . > ../golden-diff.md
+          cat ../golden-diff.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post or update the comment
+        # Forks get a read-only token, so only same-repository PRs can comment.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          marker="<!-- tpt-golden-diff -->"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" \
+              -F "body=@golden-diff.md" > /dev/null
+          else
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file golden-diff.md
+          fi

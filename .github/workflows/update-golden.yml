@@ -1,0 +1,80 @@
+# `/update-golden` on a pull request: regenerates golden fixtures and commits them to the PR branch.
+#
+# Only collaborators with write access can use it, and only on branches in this repository.
+# The commit is pushed with the workflow token, which does not start other workflows. Review the
+# new fixtures in the PR, then push a commit or re-run CI to get checks on the updated branch.
+name: Update golden fixtures
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  update:
+    name: regenerate fixtures
+    if: >-
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/update-golden')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.issue.number }}
+      COMMENTER: ${{ github.event.comment.user.login }}
+    steps:
+      - name: Check the commenter can write to the repository
+        run: |
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$COMMENTER/permission" --jq .permission)
+          case "$permission" in
+            admin|maintain|write) ;;
+            *)
+              echo "::error::$COMMENTER has $permission access; /update-golden needs write access."
+              exit 1
+              ;;
+          esac
+
+      - name: Read the pull request branch
+        id: pr
+        run: |
+          info=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json headRefName,isCrossRepository --jq '"\(.headRefName) \(.isCrossRepository)"')
+          branch=${info% *}
+          cross=${info##* }
+          if [ "$cross" = "true" ]; then
+            echo "::error::Fork pull requests cannot be updated by this command."
+            exit 1
+          fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.branch }}
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Regenerate fixtures
+        env:
+          TPT_UPDATE_GOLDEN: "1"
+        run: cargo test --workspace --all-features
+
+      - name: Commit changed fixtures
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- '**/tests/fixtures/**'
+          if git diff --cached --quiet; then
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --body "/update-golden: no fixture changed."
+            exit 0
+          fi
+          git commit -m "Update golden fixtures (/update-golden)"
+          git push origin "HEAD:${{ steps.pr.outputs.branch }}"
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --body "/update-golden: regenerated fixtures and pushed a commit. Review the fixture changes before merging."

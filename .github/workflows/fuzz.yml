@@ -11,6 +11,8 @@ env:
 
 permissions:
   contents: read
+  # Needed only by the prune step, which deletes old corpus caches.
+  actions: write
 
 jobs:
   fuzz:
@@ -39,6 +41,13 @@ jobs:
       - name: Group crashes by signature
         if: failure()
         run: cargo run -q -p tpt-testkit-cli -- crash-dedup --report target/fuzz-report.json
+      # Writes each new crash group's shortest input as a raw file. Commit these to
+      # tests/fixtures/regressions/ so the bug is replayed on every run from then on.
+      - name: Harvest new crash inputs
+        if: failure()
+        run: >-
+          cargo run -q -p tpt-testkit-cli -- harvest-crashes
+          --report target/fuzz-report.json --out target/fuzz-regressions
       - name: Upload crash artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -47,4 +56,20 @@ jobs:
           path: |
             target/fuzz-crashes
             target/fuzz-report.json
+            target/fuzz-regressions
           if-no-files-found: ignore
+      # Every run saves a new corpus under a unique key. Keep the newest few and delete the rest so
+      # the cache does not grow until GitHub evicts it. The cache saved by this run is not listed
+      # yet, so keeping seven leaves six older corpora plus this one.
+      - name: Prune old fuzz corpora
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: "7"
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key fuzz-corpus- --sort created_at \
+            --order desc --limit 100 --json id --jq '.[].id' \
+            | tail -n +"$((KEEP + 1))" \
+            | while read -r id; do
+                gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true
+              done

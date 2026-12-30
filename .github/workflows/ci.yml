@@ -59,7 +59,7 @@ jobs:
       - run: cargo check -p tpt-testkit --no-default-features --features nostd --target thumbv7em-none-eabihf
 
   sancov:
-    name: sancov feedback (nightly, linux)
+    name: sancov feedback (linux, nightly toolchain)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,6 +72,24 @@ jobs:
         env:
           RUSTFLAGS: -C passes=sancov-module -C llvm-args=-sanitizer-coverage-level=3 -C llvm-args=-sanitizer-coverage-inline-8bit-counters
         run: cargo test -p tpt-testkit --features sancov --test sancov --target x86_64-unknown-linux-gnu -- --nocapture
+
+  templates:
+    name: starter templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      # Each starter is generated with `init` against this checkout, then built and tested as a
+      # separate crate, the way a consumer would use it.
+      - name: Generate and test every starter
+        run: |
+          for template in parser format numeric; do
+            dir="$RUNNER_TEMP/starter-$template"
+            cargo run -q -p tpt-testkit-cli -- init --template "$template" --dir "$dir" \
+              --path "$GITHUB_WORKSPACE/crates/tpt-testkit"
+            (cd "$dir" && cargo test && cargo bench --no-run)
+          done
 
   footprint:
     name: no production footprint

@@ -56,11 +56,31 @@ jobs:
         if: steps.base.outcome == 'success'
         working-directory: head
         run: |
-          target/release/tpt-testkit-cli bench-compare \
-            --baseline ../base/target/tpt-bench/summary.json \
-            --current target/tpt-bench/summary.json \
-            --format markdown > ../report.md
+          compare() {
+            target/release/tpt-testkit-cli bench-compare \
+              --baseline ../base/target/tpt-bench/summary.json \
+              --current "$1" \
+              --format markdown > ../report.md
+          }
+          status=0
+          compare target/tpt-bench/summary.json || status=$?
+          if [ "$status" -eq 1 ]; then
+            # A single run on a shared runner can look like a regression. Measure the head again
+            # and fail only if the regression repeats. The base is not re-measured.
+            echo "::notice::Possible regression; re-measuring the head to confirm."
+            cargo bench -p tpt-testkit --features bench --bench self_check
+            target/release/tpt-testkit-cli bench-summarize \
+              --criterion-dir target/criterion --out target/tpt-bench/summary-rerun.json
+            status=0
+            compare target/tpt-bench/summary-rerun.json || status=$?
+            if [ "$status" -eq 1 ]; then
+              echo "::notice::Regression confirmed by the re-measurement."
+            else
+              echo "::notice::Re-measurement did not confirm the regression."
+            fi
+          fi
           cat ../report.md
+          exit "$status"
 
       - name: Note missing baseline
         if: steps.base.outcome != 'success'

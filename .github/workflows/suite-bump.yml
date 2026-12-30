@@ -1,0 +1,64 @@
+# Opens a pull request when a new Unicode version is published, moving the Unicode suite manifests
+# to it. The SHA-256 values come from the files downloaded in CI. Compare them with the release
+# before merging.
+#
+# A pull request opened with the workflow token does not start CI on its own. To get checks, close
+# and reopen the pull request, or push an empty commit, or use a token with broader permissions.
+name: Suite bump
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    name: bump Unicode suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          fetch-depth: 0
+
+      - name: Open one pull request per new Unicode version
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          latest=$(python3 scripts/bump_suite.py latest)
+          echo "Latest Unicode version: $latest"
+
+          for manifest in suites/unicode-*.json; do
+            current=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$manifest")
+            if [ "$current" = "$latest" ]; then
+              echo "$manifest is already at $latest"
+              continue
+            fi
+            name=$(basename "$manifest" .json)
+            branch="suite-bump/$name-$latest"
+            if git ls-remote --exit-code --heads origin "$branch" > /dev/null 2>&1; then
+              echo "$branch already exists; skipping"
+              continue
+            fi
+            git checkout -b "$branch" "$BASE"
+            python3 scripts/bump_suite.py bump "$manifest" "$latest"
+            git add "$manifest"
+            git commit -m "Bump $name to Unicode $latest"
+            git push -u origin "$branch"
+            gh pr create --base "$BASE" --head "$branch" \
+              --title "Bump $name to Unicode $latest" \
+              --body "Created by the suite-bump workflow. The SHA-256 values were computed from the files downloaded from unicode.org in CI. Check them against the Unicode $latest release before merging."
+            git checkout "$BASE"
+          done

@@ -1,0 +1,72 @@
+# Reusable workflow for repositories that depend on tpt-testkit as a dev-dependency.
+#
+# Call it from a workflow in your repository:
+#
+#   jobs:
+#     testkit:
+#       uses: tpt-solutions/tpt-testkit/.github/workflows/testkit-consumer.yml@v1.0.0
+#       with:
+#         toolchain: "1.97.0"
+#
+# It runs the test suite and checks that tpt-testkit stays out of the production dependency graph.
+name: Testkit (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      toolchain:
+        description: Rust toolchain to install, for example 1.97.0 or stable.
+        type: string
+        default: stable
+      test-args:
+        description: Arguments passed to `cargo test`.
+        type: string
+        default: "--workspace --all-features"
+      testkit-package:
+        description: Name of the tpt-testkit package in your dependency graph.
+        type: string
+        default: tpt-testkit
+      check-footprint:
+        description: Fail if the testkit package appears in a normal (non-dev) dependency edge.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.toolchain }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Run tests
+        run: cargo test ${{ inputs.test-args }}
+
+  footprint:
+    name: no production footprint
+    if: inputs.check-footprint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.toolchain }}
+      - name: Check the normal dependency graph
+        env:
+          PKG: ${{ inputs.testkit-package }}
+        run: |
+          # With no normal dependents, `cargo tree -i` prints only the package itself.
+          lines=$(cargo tree -e normal -i "$PKG" --workspace --prefix none --no-dedupe | grep -c . || true)
+          if [ "$lines" -ne 1 ]; then
+            echo "::error::$PKG appears in a normal dependency graph"
+            cargo tree -e normal -i "$PKG" --workspace
+            exit 1
+          fi
+          echo "ok: $PKG is dev-dependency only"
