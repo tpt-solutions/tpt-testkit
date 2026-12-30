@@ -119,6 +119,9 @@ enum Command {
         /// A result file written by a CI job (see `schemas/conformance-result.schema.json`).
         #[arg(long = "input", required = true)]
         inputs: Vec<PathBuf>,
+        /// A repository's `bench-summarize` output, as `REPO=PATH`. Repeatable. Reported, not gated.
+        #[arg(long = "bench", value_name = "REPO=PATH")]
+        benches: Vec<String>,
         #[arg(long, value_enum, default_value_t = Format::Markdown)]
         format: Format,
     },
@@ -204,13 +207,17 @@ fn run(command: Command) -> Result<ExitCode, String> {
             reject(format, &[Format::Markdown, Format::Json], "golden-diff")?;
             golden_diff_command(&base, &head, format)
         }
-        Command::Conformance { inputs, format } => {
+        Command::Conformance {
+            inputs,
+            benches,
+            format,
+        } => {
             reject(
                 format,
                 &[Format::Text, Format::Markdown, Format::Json],
                 "conformance",
             )?;
-            conformance_command(&inputs, format)
+            conformance_command(&inputs, &benches, format)
         }
         Command::Init {
             template,
@@ -382,8 +389,22 @@ fn golden_diff_command(base: &Path, head: &Path, format: Format) -> Result<ExitC
     Ok(ExitCode::SUCCESS)
 }
 
-fn conformance_command(inputs: &[PathBuf], format: Format) -> Result<ExitCode, String> {
-    let report = conformance::build(inputs)?;
+fn conformance_command(
+    inputs: &[PathBuf],
+    benches: &[String],
+    format: Format,
+) -> Result<ExitCode, String> {
+    let benches = benches
+        .iter()
+        .map(|arg| {
+            let (repo, path) = arg
+                .split_once('=')
+                .filter(|(repo, path)| !repo.is_empty() && !path.is_empty())
+                .ok_or_else(|| format!("--bench expects REPO=PATH, got {arg:?}"))?;
+            Ok((repo.to_owned(), PathBuf::from(path)))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let report = conformance::build(inputs, &benches)?;
     match format {
         Format::Json => {
             let mut s = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;

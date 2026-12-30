@@ -180,7 +180,13 @@ fn conformance_input_and_output_match_their_schemas() {
     let result = r#"{"schema":1,"repo":"tpt-doc","suite":"ubl","passed":9,"failed":1,"skipped":0}"#;
     fs::write(&path, result).unwrap();
     assert_valid(CONFORMANCE_RESULT, &serde_json::from_str(result).unwrap());
-    let report = conformance::build(&[path]).unwrap();
+    let bench = dir.join("summary.json");
+    fs::write(
+        &bench,
+        r#"{"schema":1,"benchmarks":[{"name":"parse/json/small","mean_ns":895.8,"std_dev_ns":27.1}]}"#,
+    )
+    .unwrap();
+    let report = conformance::build(&[path], &[("tpt-doc".to_owned(), bench)]).unwrap();
     assert_valid(CONFORMANCE_REPORT, &serde_json::to_value(&report).unwrap());
     fs::remove_dir_all(&dir).unwrap();
 }

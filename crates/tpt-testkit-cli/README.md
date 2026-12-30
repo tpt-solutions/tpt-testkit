@@ -129,6 +129,15 @@ tpt-testkit-cli conformance --input results/tpt-doc-bidi.json --input results/tp
 
 Exits `1` when any suite has a failing test.
 
+Benchmark summaries from `bench-summarize` (`schemas/bench-summary.schema.json`) can be added with
+`--bench REPO=PATH`, one per repository. Each becomes a row with the benchmark count, the median
+mean time and the slowest benchmark. These rows are reported only and never change the exit code;
+use `bench-compare` to gate regressions.
+
+```sh
+tpt-testkit-cli conformance --input results/tpt-doc-bidi.json --bench tpt-doc=target/tpt-bench/summary.json
+```
+
 ### `init`
 
 Writes a starter crate with working tests into a directory. Templates are `parser` (golden, fuzz

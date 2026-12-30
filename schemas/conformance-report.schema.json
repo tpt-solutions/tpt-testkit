@@ -31,6 +31,20 @@
         "skipped": { "type": "integer", "minimum": 0 }
       }
     },
-    "failing_suites": { "type": "integer", "minimum": 0 }
+    "failing_suites": { "type": "integer", "minimum": 0 },
+    "benches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "benchmarks", "median_mean_ns", "slowest", "slowest_mean_ns"],
+        "properties": {
+          "repo": { "type": "string" },
+          "benchmarks": { "type": "integer", "minimum": 0 },
+          "median_mean_ns": { "type": "number", "minimum": 0 },
+          "slowest": { "type": "string" },
+          "slowest_mean_ns": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
   }
 }
