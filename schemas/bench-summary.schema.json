@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tpt-solutions/tpt-testkit/schemas/bench-summary.schema.json",
+  "title": "tpt-testkit benchmark summary",
+  "description": "Written by `tpt-testkit-cli bench-summarize --out`. Benchmarks are sorted by name.",
+  "type": "object",
+  "required": ["schema", "benchmarks"],
+  "properties": {
+    "schema": { "enum": [1] },
+    "benchmarks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "mean_ns", "std_dev_ns"],
+        "properties": {
+          "name": { "type": "string" },
+          "mean_ns": { "type": "number" },
+          "std_dev_ns": { "type": "number" }
+        }
+      }
+    }
+  }
+}

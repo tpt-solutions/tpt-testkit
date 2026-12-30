@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tpt-solutions/tpt-testkit/schemas/crash-report.schema.json",
+  "title": "tpt-testkit crash deduplication result",
+  "description": "Written by `tpt-testkit-cli crash-dedup --format json`. The input it reads is the fuzz report (schema 1) written by `tpt_testkit::fuzz::write_report`.",
+  "type": "object",
+  "required": ["schema", "new_groups", "groups"],
+  "properties": {
+    "schema": { "enum": [1] },
+    "new_groups": { "type": "integer", "minimum": 0 },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["signature", "count", "message", "smallest_hex", "known"],
+        "properties": {
+          "signature": { "type": "string", "minLength": 16, "maxLength": 16 },
+          "count": { "type": "integer", "minimum": 1 },
+          "message": { "type": "string" },
+          "smallest_hex": { "type": "string" },
+          "known": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

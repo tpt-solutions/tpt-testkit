@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tpt-solutions/tpt-testkit/schemas/bench-compare.schema.json",
+  "title": "tpt-testkit benchmark comparison",
+  "description": "Written by `tpt-testkit-cli bench-compare --format json`.",
+  "type": "object",
+  "required": ["regressions", "missing", "rows"],
+  "properties": {
+    "regressions": { "type": "integer", "minimum": 0 },
+    "missing": { "type": "integer", "minimum": 0 },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "baseline_ns", "current_ns", "change_pct", "status"],
+        "properties": {
+          "name": { "type": "string" },
+          "baseline_ns": { "type": ["number", "null"] },
+          "current_ns": { "type": ["number", "null"] },
+          "change_pct": { "type": ["number", "null"] },
+          "status": { "enum": ["ok", "REGRESSED", "improved", "new", "missing"] }
+        }
+      }
+    }
+  }
+}

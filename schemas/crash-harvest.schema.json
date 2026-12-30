@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tpt-solutions/tpt-testkit/schemas/crash-harvest.schema.json",
+  "title": "tpt-testkit crash harvest result",
+  "description": "Written by `tpt-testkit-cli harvest-crashes --format json`.",
+  "type": "object",
+  "required": ["schema", "written", "already_present", "known"],
+  "properties": {
+    "schema": { "enum": [1] },
+    "written": { "type": "array", "items": { "type": "string" } },
+    "already_present": { "type": "integer", "minimum": 0 },
+    "known": { "type": "integer", "minimum": 0 }
+  }
+}
