@@ -7,6 +7,8 @@ All notable changes to `tpt-testkit` are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `property::save_regression` and `property::load_regressions`: keep failing proptest inputs as
+  `<fnv1a64>.bin` files and replay them in ordinary tests. Saving the same input twice writes it once.
 - `golden` feature (default): `tpt_assert_golden!` (text, LF/CRLF-normalized), `tpt_assert_golden_bytes!`
   (hex-in-JSON), and `tpt_assert_golden_float!` (JSON tree walk with absolute and relative epsilon,
   NaN/Inf/-0.0 handling). Mismatches print unified or per-path diffs; `TPT_UPDATE_GOLDEN=1` regenerates.

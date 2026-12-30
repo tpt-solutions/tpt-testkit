@@ -174,6 +174,87 @@ where
     }
 }
 
+/// Saves a failing input as `<dir>/<fnv1a64-hex>.bin` so it can be replayed by
+/// [`load_regressions`] on every later run.
+///
+/// The file name is a hash of the contents, so saving the same input twice writes it once. Call
+/// it from inside a `proptest!` body before `prop_assert!`, so the input that failed is kept:
+///
+/// ```ignore
+/// proptest! {
+///     #[test]
+///     fn parser_never_panics(input in property::malformed_pdf_stream()) {
+///         let outcome = std::panic::catch_unwind(|| my_pdf_parser::parse(&input));
+///         if outcome.is_err() {
+///             property::save_regression(Path::new("tests/fixtures/regressions"), &input).unwrap();
+///         }
+///         prop_assert!(outcome.is_ok());
+///     }
+/// }
+/// ```
+///
+/// Replay the saved inputs in an ordinary test:
+///
+/// ```ignore
+/// #[test]
+/// fn saved_regressions_do_not_panic() {
+///     for input in property::load_regressions(Path::new("tests/fixtures/regressions")).unwrap() {
+///         let _ = my_pdf_parser::parse(&input);
+///     }
+/// }
+/// ```
+///
+/// Returns the path and `true` when a new file was written, `false` when it already existed.
+///
+/// # Errors
+///
+/// Returns an I/O error when the directory cannot be created or the file cannot be written.
+pub fn save_regression(
+    dir: &std::path::Path,
+    bytes: &[u8],
+) -> std::io::Result<(std::path::PathBuf, bool)> {
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(format!("{:016x}.bin", fnv1a64(bytes)));
+    if path.exists() {
+        return Ok((path, false));
+    }
+    std::fs::write(&path, bytes)?;
+    Ok((path, true))
+}
+
+/// Reads every `.bin` file saved by [`save_regression`], sorted by file name. A missing directory
+/// gives an empty list, so a fresh repository needs no setup.
+///
+/// # Errors
+///
+/// Returns an I/O error when the directory exists but cannot be read, or a file cannot be read.
+pub fn load_regressions(dir: &std::path::Path) -> std::io::Result<Vec<Vec<u8>>> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(err),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry?.path();
+        if path.extension().is_some_and(|ext| ext == "bin") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    paths.iter().map(std::fs::read).collect()
+}
+
+/// FNV-1a, 64-bit. Used only to name regression files; not a security hash.
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
 fn json_value() -> impl Strategy<Value = serde_json::Value> {
     let leaf = prop_oneof![
         Just(serde_json::Value::Null),
@@ -340,5 +421,40 @@ mod tests {
     fn round_trip_helper_reports_decode_failure() {
         let result = check_round_trip(&1_u8, |v| vec![*v], |_| Err::<u8, _>("boom"));
         assert_eq!(result, Err("decode failed: boom".to_owned()));
+    }
+
+    fn scratch_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("tpt-property-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn regressions_are_saved_once_and_replayed_in_name_order() {
+        let dir = scratch_dir("regressions");
+        let (first, new) = save_regression(&dir, b"abc").unwrap();
+        assert!(new);
+        let (again, new_again) = save_regression(&dir, b"abc").unwrap();
+        assert!(!new_again, "identical input is not written twice");
+        assert_eq!(first, again);
+        save_regression(&dir, b"").unwrap();
+        let loaded = load_regressions(&dir).unwrap();
+        assert_eq!(loaded.len(), 2);
+        assert!(loaded.contains(&b"abc".to_vec()));
+        assert!(loaded.contains(&Vec::new()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn missing_regression_directory_loads_as_empty() {
+        let dir = scratch_dir("missing");
+        assert!(load_regressions(&dir).unwrap().is_empty());
+    }
+
+    #[test]
+    fn fnv1a_matches_reference_vectors() {
+        // Published FNV-1a 64-bit test vectors.
+        assert_eq!(fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
     }
 }
