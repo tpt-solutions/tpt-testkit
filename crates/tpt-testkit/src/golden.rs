@@ -12,8 +12,8 @@
 //! Set `TPT_UPDATE_GOLDEN=1` (or `true`, `yes`, `on`) to create or overwrite fixtures instead of
 //! comparing.
 //!
-//! The I/O is implemented here rather than delegated to `insta`; `similar` is used only to
-//! render diffs.
+//! The I/O and the diff rendering are implemented here rather than delegated to `insta` or a
+//! diff crate, so every dependency stays permissively licensed.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -174,11 +174,99 @@ fn write_fixture(fixture: &Path, rendered: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Unchanged lines shown on each side of a changed line in a text diff.
+const DIFF_CONTEXT: usize = 3;
+
+/// Largest line-count product the LCS table is built for. Beyond it the diff reports only the
+/// first differing line, so a huge fixture cannot exhaust memory while printing a failure.
+const MAX_DIFF_CELLS: usize = 4_000_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LineEdit {
+    Same,
+    Removed,
+    Added,
+}
+
 fn render_text_diff(expected: &str, actual: &str) -> String {
-    similar::TextDiff::from_lines(expected, actual)
-        .unified_diff()
-        .header("expected", "actual")
-        .to_string()
+    let a: Vec<&str> = expected.lines().collect();
+    let b: Vec<&str> = actual.lines().collect();
+    let mut out = String::from("--- expected\n+++ actual\n");
+    if a.len().saturating_mul(b.len()) > MAX_DIFF_CELLS {
+        let first = a
+            .iter()
+            .zip(&b)
+            .position(|(x, y)| x != y)
+            .unwrap_or(a.len().min(b.len()));
+        let _ = writeln!(
+            out,
+            "too large for a line diff; first difference at line {}",
+            first + 1
+        );
+        return out;
+    }
+    let edits = line_edits(&a, &b);
+    let mut shown = vec![false; edits.len()];
+    for (i, (edit, _)) in edits.iter().enumerate() {
+        if *edit != LineEdit::Same {
+            let lo = i.saturating_sub(DIFF_CONTEXT);
+            let hi = (i + DIFF_CONTEXT + 1).min(edits.len());
+            shown[lo..hi].fill(true);
+        }
+    }
+    let mut previous_shown = true;
+    for (i, (edit, line)) in edits.iter().enumerate() {
+        if !shown[i] {
+            previous_shown = false;
+            continue;
+        }
+        if !previous_shown {
+            out.push_str("@@\n");
+        }
+        previous_shown = true;
+        let marker = match edit {
+            LineEdit::Same => ' ',
+            LineEdit::Removed => '-',
+            LineEdit::Added => '+',
+        };
+        let _ = writeln!(out, "{marker}{line}");
+    }
+    out
+}
+
+/// Line-level edit script from the longest common subsequence of `a` and `b`.
+fn line_edits<'a>(a: &[&'a str], b: &[&'a str]) -> Vec<(LineEdit, &'a str)> {
+    let (n, m) = (a.len(), b.len());
+    let width = m + 1;
+    // lcs[i * width + j] is the LCS length of a[i..] and b[j..].
+    let mut lcs = vec![0u32; (n + 1) * width];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            lcs[i * width + j] = if a[i] == b[j] {
+                lcs[(i + 1) * width + j + 1] + 1
+            } else {
+                lcs[(i + 1) * width + j].max(lcs[i * width + j + 1])
+            };
+        }
+    }
+    let mut out = Vec::with_capacity(n + m);
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if a[i] == b[j] {
+            out.push((LineEdit::Same, a[i]));
+            i += 1;
+            j += 1;
+        } else if lcs[(i + 1) * width + j] >= lcs[i * width + j + 1] {
+            out.push((LineEdit::Removed, a[i]));
+            i += 1;
+        } else {
+            out.push((LineEdit::Added, b[j]));
+            j += 1;
+        }
+    }
+    out.extend(a[i..].iter().map(|line| (LineEdit::Removed, *line)));
+    out.extend(b[j..].iter().map(|line| (LineEdit::Added, *line)));
+    out
 }
 
 fn render_json(value: &Value) -> Result<String, String> {
@@ -464,6 +552,45 @@ macro_rules! tpt_assert_golden_float {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_diff_marks_removed_and_added_lines() {
+        let diff = render_text_diff("a\nb\nc\n", "a\nB\nc\n");
+        assert_eq!(diff, "--- expected\n+++ actual\n a\n-b\n+B\n c\n");
+    }
+
+    #[test]
+    fn text_diff_skips_distant_unchanged_lines() {
+        let expected: String = (0..20).map(|i| format!("{i}\n")).collect();
+        let actual = expected.replace("10\n", "ten\n");
+        let diff = render_text_diff(&expected, &actual);
+        assert!(diff.contains("@@\n"), "{diff}");
+        assert!(!diff.contains(" 0\n"), "{diff}");
+        assert!(diff.contains("-10\n+ten\n"), "{diff}");
+    }
+
+    #[test]
+    fn text_diff_of_identical_text_has_no_hunks() {
+        assert_eq!(
+            render_text_diff("x\ny\n", "x\ny\n"),
+            "--- expected\n+++ actual\n"
+        );
+    }
+
+    #[test]
+    fn line_edits_follow_the_longest_common_subsequence() {
+        let edits = line_edits(&["a", "x", "c"], &["a", "c", "d"]);
+        let kinds: Vec<LineEdit> = edits.iter().map(|(k, _)| *k).collect();
+        assert_eq!(
+            kinds,
+            [
+                LineEdit::Same,
+                LineEdit::Removed,
+                LineEdit::Same,
+                LineEdit::Added
+            ]
+        );
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
