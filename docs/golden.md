@@ -20,6 +20,21 @@ TPT_UPDATE_GOLDEN=1 cargo test -p your-crate
 git diff -- tests/fixtures/   # review every change before committing
 ```
 
+`TPT_UPDATE_GOLDEN` accepts `1`, `true`, `yes` or `on`, in any case. `0`, `false`, `no`, `off`,
+and an unset or empty value mean no. Any other value is ignored with a warning on stderr, so a typo
+shows up rather than silently failing the test.
+
+To update fixtures from a pull request, comment `/update-golden` on it. A workflow regenerates the
+fixtures and pushes a commit to the branch. It works only for collaborators with write access and
+for branches in this repository. See `.github/workflows/update-golden.yml`.
+
+Every pull request also gets a comment summarising which fixtures changed, with the largest numeric
+deviation for JSON fixtures. The same summary is available locally:
+
+```sh
+tpt-testkit-cli golden-diff --base <base checkout> --head .
+```
+
 Without `TPT_UPDATE_GOLDEN=1`, a missing fixture fails with a message that says how to create it.
 A mismatch fails with a unified diff (text, binary) or a list of mismatched paths (float). The
 message also says how to accept the new output.

@@ -102,3 +102,35 @@ The signature algorithm is duplicated in the library and the CLI. A shared test 
 
 `JSON_TOKENS`, `PDF_KEYWORDS`, `CSV_TOKENS`, `UNICODE_SCRIPTS` and `BIDI_CONTROLS` are byte
 tokens. `write_dictionary` writes them in libFuzzer/AFL format if you later move to cargo-fuzz.
+
+## Parent scheduling
+
+`Engine` picks each parent from a tournament of four random corpus entries, and the entry with the
+highest score wins. An input's score is the sum of `1 / n` over the features it reached, where `n`
+is how many kept inputs reached that feature. Inputs that reached rare features are mutated more
+often. A score is fixed when its input is kept, so the cost of a step does not grow with the
+corpus.
+
+## Sancov feedback
+
+With the `sancov` feature and a nightly instrumented build, `Engine::run_traced` takes each input's
+features from sancov edge counters, so you do not have to wire `sancov::trace` yourself:
+
+```rust
+engine.run_traced(100_000, |data| parse(data));
+```
+
+Without instrumentation the features are empty and the run behaves like `run` with no feedback.
+
+## Silencing panic output
+
+The target panics on every input that reaches a bug, and the default panic hook prints each one.
+The engine does not change the process-wide hook, because that is not safe to do from library
+code. Set a quiet hook around the run and print the crashes afterwards. `examples/fuzz_engine.rs`
+does this.
+
+## Starter
+
+`cargo run -p tpt-testkit --example fuzz_engine --features fuzz` runs the engine against a target
+with a planted bug. The `parser` starter (`tpt-testkit-cli init --template parser`) includes a
+fuzz test in `tests/fuzz.rs`.

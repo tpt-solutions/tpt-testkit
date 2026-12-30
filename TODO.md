@@ -39,14 +39,14 @@ Org: `tpt-solutions` (repository URLs and sibling-crate git deps).
 - [x] Cache clearing / warm-up utilities
 - [x] GitHub Actions workflow: run benches, compare to baseline, comment/fail on PR
 - [x] Tests for compare logic using fixture summaries
-- [ ] Milestone: regressions automatically block PRs
+- [ ] Milestone: regressions automatically block PRs (the bench job fails on a confirmed regression; blocking the merge needs the job marked as a required check in branch protection, a repository setting)
 
 ## Phase 3 — Fuzz and Suites (weeks 5–7)
 ### Suite manager (Module D)
 - [x] build.rs helper: download, cache (shared cache dir), verify SHA-256, offline mode — `suite::prepare_build`, `suite::fetch_with_curl` (curl, HTTPS only)
 - [x] Manifest format for suites (URL, hash, version) — `docs/suite.md`
 - [x] Proc-macro test generator: one `#[test]` per file in a suite — `tpt_suite_tests!`
-- [ ] Add suites: Unicode BiDi and LineBreak and ICC test profiles are done (`suites/`); PDFBox corpus is dropped from v1.0.0 scope: the `pdfbox-testfiles` repo (Google Git and GitHub mirror) has no PDF files at master or in any mirror commit, so there is nothing to pin (noted in CHANGELOG under Known limitations)
+- [x] Add suites: Unicode BiDi and LineBreak and ICC test profiles are done (`suites/`); PDFBox corpus is dropped from v1.0.0 scope: the `pdfbox-testfiles` repo (Google Git and GitHub mirror) has no PDF files at master or in any mirror commit, so there is nothing to pin (noted in CHANGELOG under Known limitations)
 - [x] Decide licensing/redistribution handling for downloaded corpora — *confirmed: corpora are never committed or redistributed; manifests record the license and files are fetched into the local cache.*
 ### Fuzz (Module C)
 - [x] Harness API (`fuzz_target`-style, 10-line harness) — `fuzz::Engine` plus the template in `docs/fuzz.md`; in-process, no cargo-fuzz wrapper
@@ -70,6 +70,38 @@ Org: `tpt-solutions` (repository URLs and sibling-crate git deps).
 - [x] `no_std` support utilities: alloc-backed fixtures, host-side emulators — `nostd::Budget`; the `nostd`-only build is `#![no_std]` and CI checks it on `thumbv7em-none-eabihf` — *no real no_std downstream crate to test against yet*
 - [x] Full docs (rustdoc, examples per module), CHANGELOG — `cargo doc -D warnings` passes; runnable examples in bench, suite, property, fuzz, nostd; golden examples are `ignore` (need fixture files)
 - [ ] Tag and release v1.0.0 (git tag; GitHub release)
+
+## Post-review backlog (v1.0.0 review)
+
+### Bugs and inconsistencies
+- [x] `TPT_UPDATE_GOLDEN` accepts `1`, `true`, `yes`, `on` (any case); unrecognised values warn on stderr and count as off
+- [ ] Cut the v1.0.0 tag and update the install snippet in `README.md` and `crates/tpt-testkit/README.md` (both say `tag = "v0.1.0"`, and no git tags exist)
+- [x] CHANGELOG: remove "Downloading is not implemented yet" under `suite`; curl downloads are shipped (`suite::fetch_with_curl`)
+- [ ] Decide how "regressions automatically block PRs" is enforced: make the bench compare job a required check in branch protection, then tick this milestone
+- [x] Decide a policy for noisy bench failures on shared runners (confirmation rerun vs. dedicated runner)
+- [x] Rename or move the sancov CI job: it is labelled "nightly" but runs on every push and PR
+- [x] Clear the false "modified" entries from line-ending noise (24 files; real change is 3 `Cargo.toml` metadata blocks), then commit or discard those metadata blocks
+- [x] Prune the fuzz corpus cache: the key is unique per run, so a new cache is written every night
+
+### Engine and CLI
+- [x] Fuzz parent scheduling: weight parents by the rarity of the features they reached, not uniform
+- [x] First-class sancov wiring in `fuzz::Engine` so instrumented targets do not need manual `trace` plumbing
+- [x] Publish JSON Schemas for every CLI JSON output (the fuzz report already carries a `schema` version)
+- [x] CLI: move to a proper argument parser and add an `init` command that scaffolds a consumer crate
+
+### Innovative additions
+- [x] Golden-diff PR comment: summarise changed fixtures, with the worst float deviation per path
+- [ ] Auto-harvest proptest failures and fuzz crashes into `tests/fixtures/regressions/` so each bug becomes a permanent golden test (fuzz: the scheduled workflow harvests new crashes into a downloadable artifact; committing them is manual. Proptest: not done)
+- [ ] Ecosystem conformance report: aggregate suite pass rates and bench summaries across TPT repos (`conformance` command and schemas are done; bench aggregation and per-repo upload are not)
+- [x] Suite manifest bumper: scheduled workflow that opens PRs when upstream Unicode or ICC releases change (version and SHA-256)
+- [x] `/update-golden` PR comment command that runs `TPT_UPDATE_GOLDEN=1` and pushes the result
+
+### Adoption
+- [x] `templates/` with three starter crates: parser (golden + fuzz + bench), data-format round-trip (property tests), numeric (float golden with epsilon)
+- [ ] Mark the repo as a GitHub template repository (repository setting; not changed here)
+- [ ] Reusable workflow (`on: workflow_call`) for consumer repos; move tpt-doc and tpt-data-parsers onto it instead of copied YAML (workflow added in `.github/workflows/testkit-consumer.yml`; migrating those two repos is pending)
+- [x] Copy-paste quick start for each feature, with the expected output shown
+- [x] Fix the `docs/` and README claim of "runnable examples": there is no `examples/` directory, only doc-tests
 
 ## Ongoing
 - [x] Keep every output CI-parseable (JSON) — every CLI command that prints a result supports `--format json`

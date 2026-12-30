@@ -5,6 +5,8 @@ members = [
     "crates/tpt-testkit-macros",
     "crates/tpt-testkit-cli",
 ]
+# Starter crates for `tpt-testkit-cli init`. They are built separately, against a checkout.
+exclude = ["templates"]
 
 [workspace.package]
 version = "0.1.0"

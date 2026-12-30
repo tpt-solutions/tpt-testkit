@@ -2,7 +2,7 @@
 
 Benchmarks use [criterion](https://docs.rs/criterion) through `tpt_testkit::bench`. The
 `tpt-testkit-cli` tool turns criterion's output into summaries and compares them, and CI uses that
-to block regressions on pull requests..
+to block regressions on pull requests.
 
 ## Naming
 
@@ -68,7 +68,11 @@ drifts with hardware. `--baseline` accepts any summary file, so a local comparis
 
 `.github/workflows/bench.yml` runs on every pull request. It benchmarks the base commit and the head
 on one runner, compares them, and posts the markdown table as a comment. Forks don't get a write
-token, so their comments are skipped and the comparison still runs. A regression fails the job.
+token, so their comments are skipped and the comparison still runs. A regression fails the job, but only after a second measurement of the head confirms it.
+Shared runners are noisy, so one unlucky run can look like a slowdown. When the first comparison
+fails, CI runs the head benchmarks again and compares that run against the same base. The job
+fails only if the second comparison also finds a regression. The base is measured once, so a
+noisy base can still cause a false failure; rerun the job if the report looks implausible.
 
 ## Isolation helpers
 

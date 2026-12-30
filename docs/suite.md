@@ -62,6 +62,22 @@ ignored test, which you run on demand:
 TPT_TESTKIT_CACHE=/some/scratch/dir cargo test -p tpt-testkit --all-features     --test suite_manifests -- --ignored
 ```
 
+## Keeping Unicode manifests current
+
+`scripts/bump_suite.py` moves a Unicode manifest to a new version. It rewrites the version path in
+each URL, downloads every file over HTTPS, and records the SHA-256. The manifest is written only
+after all downloads succeed.
+
+```sh
+python3 scripts/bump_suite.py latest                       # newest version on unicode.org
+python3 scripts/bump_suite.py bump suites/unicode-bidi.json 18.0.0 --dry-run
+python3 scripts/bump_suite.py bump suites/unicode-bidi.json 18.0.0
+```
+
+`.github/workflows/suite-bump.yml` runs this every Monday. If a newer Unicode version exists, it
+opens one pull request per Unicode suite. The ICC manifest is not covered, because the ICC registry
+does not publish a versioned directory listing.
+
 ## Limits
 
 - **PDFBox corpus is not pinned.** The Apache `pdfbox-testfiles` repository on its Google Git host

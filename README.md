@@ -25,6 +25,15 @@ tpt-testkit = { git = "https://github.com/tpt-solutions/tpt-testkit", tag = "v0.
 Feature flags on `tpt-testkit`: `golden` (default), `bench`, `fuzz`, `suite`,
 `property`, `nostd`, `platform-isolation`.
 
+## Getting started
+
+- [docs/quickstart.md](docs/quickstart.md): one runnable example per feature, with its output.
+- `tpt-testkit-cli init --template parser --dir ../my-parser` writes a crate with golden, fuzz and
+  benchmark tests. The `format` and `numeric` templates are also available. See
+  [templates/](templates/).
+- `examples/` in the library crate runs without a fixture or network access.
+- Consumer repositories can call the reusable workflow in `.github/workflows/testkit-consumer.yml`.
+
 ## Development
 
 The toolchain is pinned in `rust-toolchain.toml` (Rust 1.97.0).
