@@ -75,7 +75,7 @@ Org: `tpt-solutions` (repository URLs and sibling-crate git deps).
 
 ### Bugs and inconsistencies
 - [x] `TPT_UPDATE_GOLDEN` accepts `1`, `true`, `yes`, `on` (any case); unrecognised values warn on stderr and count as off
-- [ ] Cut the v1.0.0 tag and update the install snippet in `README.md` and `crates/tpt-testkit/README.md` (both say `tag = "v0.1.0"`, and no git tags exist)
+- [ ] Cut the v1.0.0 tag and update the install snippet in `README.md` and `crates/tpt-testkit/README.md` (both say `tag = "v0.1.0"`, and no git tags exist) — *snippets now say `v1.0.0` (also in `tpt-testkit-macros/README.md`); the tag itself is a publish step, left for the release*
 - [x] CHANGELOG: remove "Downloading is not implemented yet" under `suite`; curl downloads are shipped (`suite::fetch_with_curl`)
 - [ ] Decide how "regressions automatically block PRs" is enforced: make the bench compare job a required check in branch protection, then tick this milestone
 - [x] Decide a policy for noisy bench failures on shared runners (confirmation rerun vs. dedicated runner)
@@ -91,8 +91,8 @@ Org: `tpt-solutions` (repository URLs and sibling-crate git deps).
 
 ### Innovative additions
 - [x] Golden-diff PR comment: summarise changed fixtures, with the worst float deviation per path
-- [ ] Auto-harvest proptest failures and fuzz crashes into `tests/fixtures/regressions/` so each bug becomes a permanent golden test (fuzz: the scheduled workflow harvests new crashes into a downloadable artifact; committing them is manual. Proptest: not done)
-- [ ] Ecosystem conformance report: aggregate suite pass rates and bench summaries across TPT repos (`conformance` command and schemas are done; bench aggregation and per-repo upload are not)
+- [ ] Auto-harvest proptest failures and fuzz crashes into `tests/fixtures/regressions/` so each bug becomes a permanent golden test (fuzz: the scheduled workflow harvests new crashes into a downloadable artifact; committing them is manual. Proptest: `property::save_regression` / `load_regressions` store and replay failing inputs, but a test must call save explicitly; there is no automatic capture and no workflow step yet)
+- [ ] Ecosystem conformance report: aggregate suite pass rates and bench summaries across TPT repos (`conformance` command and schemas are done; `conformance --bench REPO=PATH` aggregates bench summaries; per-repo upload from each repo's CI is not done)
 - [x] Suite manifest bumper: scheduled workflow that opens PRs when upstream Unicode or ICC releases change (version and SHA-256)
 - [x] `/update-golden` PR comment command that runs `TPT_UPDATE_GOLDEN=1` and pushes the result
 
@@ -105,4 +105,4 @@ Org: `tpt-solutions` (repository URLs and sibling-crate git deps).
 
 ## Ongoing
 - [x] Keep every output CI-parseable (JSON) — every CLI command that prints a result supports `--format json`
-- [ ] Verify zero production footprint on each release — *`scripts/check-prod-footprint.sh` passes on the current tree*
+- [x] Verify zero production footprint on each release — *`scripts/check-prod-footprint.sh` passes on the current tree (re-run in this pass)*
