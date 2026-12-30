@@ -7,6 +7,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+readme = "README.md"
+keywords = ["testing", "golden", "fuzzing", "benchmarking", "property-testing"]
+categories = ["development-tools::testing", "development-tools::profiling"]
 
 [features]
 default = ["golden"]
@@ -38,3 +41,15 @@ tpt-testkit-macros = { version = "0.1.0", path = "../tpt-testkit-macros", option
 name = "self_check"
 harness = false
 required-features = ["bench"]
+
+[[example]]
+name = "fuzz_engine"
+required-features = ["fuzz"]
+
+[[example]]
+name = "property_round_trip"
+required-features = ["property"]
+
+[[example]]
+name = "nostd_budget"
+required-features = ["nostd"]

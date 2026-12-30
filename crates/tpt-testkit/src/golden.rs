@@ -9,7 +9,8 @@
 //! - **Float-tolerant** ([`tpt_assert_golden_float!`](crate::tpt_assert_golden_float)):
 //!   JSON tree walk with a per-value tolerance.
 //!
-//! Set `TPT_UPDATE_GOLDEN=1` to create or overwrite fixtures instead of comparing.
+//! Set `TPT_UPDATE_GOLDEN=1` (or `true`, `yes`, `on`) to create or overwrite fixtures instead of
+//! comparing.
 //!
 //! The I/O is implemented here rather than delegated to `insta`; `similar` is used only to
 //! render diffs.
@@ -35,10 +36,30 @@ pub fn fixture_path(manifest_dir: &str, name: &str) -> PathBuf {
         .join(name)
 }
 
-/// Whether `TPT_UPDATE_GOLDEN=1` is set.
+/// Whether `TPT_UPDATE_GOLDEN` asks for fixtures to be written.
 #[must_use]
 pub fn update_requested() -> bool {
-    std::env::var(UPDATE_ENV).is_ok_and(|v| v == "1")
+    parse_update_flag(std::env::var(UPDATE_ENV).ok().as_deref())
+}
+
+/// Parses a `TPT_UPDATE_GOLDEN` value. Accepts `1`, `true`, `yes` and `on` (any case, surrounding
+/// whitespace ignored). `0`, `false`, `no`, `off` and an unset or empty value mean no. Anything
+/// else means no as well, with a warning on stderr so a typo does not fail silently.
+fn parse_update_flag(value: Option<&str>) -> bool {
+    let Some(raw) = value else {
+        return false;
+    };
+    let normalized = raw.trim().to_ascii_lowercase();
+    match normalized.as_str() {
+        "1" | "true" | "yes" | "on" => true,
+        "" | "0" | "false" | "no" | "off" => false,
+        _ => {
+            eprintln!(
+                "tpt-testkit: ignoring {UPDATE_ENV}={raw:?}; use 1/true/yes/on to update fixtures"
+            );
+            false
+        }
+    }
 }
 
 /// Replaces CRLF with LF.
@@ -450,6 +471,27 @@ mod tests {
             .join(format!("{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir.join("fixture.txt")
+    }
+
+    #[test]
+    fn update_flag_accepts_common_truthy_values() {
+        for value in ["1", "true", "TRUE", "yes", "on", " 1 "] {
+            assert!(
+                parse_update_flag(Some(value)),
+                "{value:?} should enable updates"
+            );
+        }
+    }
+
+    #[test]
+    fn update_flag_is_off_for_falsy_unset_and_unknown_values() {
+        assert!(!parse_update_flag(None));
+        for value in ["", "0", "false", "no", "off", "ture", "2"] {
+            assert!(
+                !parse_update_flag(Some(value)),
+                "{value:?} should not enable updates"
+            );
+        }
     }
 
     #[test]

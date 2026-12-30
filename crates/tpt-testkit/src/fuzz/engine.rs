@@ -5,12 +5,18 @@
 //! error positions or branch IDs from manual instrumentation. A target that reports nothing
 //! turns the engine into plain random mutation of the seeds.
 //!
+//! Parents are picked by a small tournament weighted toward rare features: an input scores the sum
+//! of `1 / n` over its features, where `n` is how many kept inputs reached that feature. Inputs
+//! that reached rare features are therefore mutated more often than inputs that only reach
+//! common ones. A score is fixed when its input is kept, so selection costs the same at any
+//! corpus size.
+//!
 //! Sancov edge coverage needs nightly instrumentation and lives in `fuzz::sancov` (feature
-//! `sancov`); feed its features to this engine from the target.
+//! `sancov`). [`Engine::run_traced`] wires it in; [`Engine::run`] takes features from the target.
 //!
 //! The engine is seeded, so the same seed and target give the same run on every platform.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::panic::{self, AssertUnwindSafe};
@@ -155,6 +161,10 @@ fn insert_slice(data: &mut Vec<u8>, at: usize, chunk: &[u8]) {
 pub struct Engine {
     rng: Rng,
     corpus: Vec<Vec<u8>>,
+    /// Rarity score of each corpus entry, parallel to `corpus`.
+    scores: Vec<f64>,
+    /// How many kept inputs reached each feature.
+    feature_counts: BTreeMap<u64, u32>,
     features: BTreeSet<u64>,
     dictionary: Vec<Vec<u8>>,
     crashes: Vec<Failure>,
@@ -162,6 +172,9 @@ pub struct Engine {
     executions: u64,
     seeded: bool,
 }
+
+/// Number of candidates compared when choosing a parent.
+const TOURNAMENT: usize = 4;
 
 impl Engine {
     /// Creates an engine with the given RNG seed and starting corpus.
@@ -175,9 +188,12 @@ impl Engine {
     /// assert!(engine.crashes().is_empty());
     /// ```
     pub fn new(seed: u64, seeds: impl IntoIterator<Item = Vec<u8>>) -> Self {
+        let corpus: Vec<Vec<u8>> = seeds.into_iter().collect();
         Self {
             rng: Rng::new(seed),
-            corpus: seeds.into_iter().collect(),
+            scores: vec![1.0; corpus.len()],
+            corpus,
+            feature_counts: BTreeMap::new(),
             features: BTreeSet::new(),
             dictionary: Vec::new(),
             crashes: Vec::new(),
@@ -205,25 +221,72 @@ impl Engine {
     {
         if self.corpus.is_empty() {
             self.corpus.push(Vec::new());
+            self.scores.push(1.0);
         }
         if !self.seeded {
             self.seeded = true;
-            for seed in self.corpus.clone() {
-                self.execute(seed, &target);
+            for index in 0..self.corpus.len() {
+                let seed = self.corpus[index].clone();
+                if let Some(features) = self.execute(seed, &target) {
+                    self.scores[index] = self.register(&features);
+                }
             }
         }
         for _ in 0..iterations {
-            let parent = self.rng.below(self.corpus.len());
+            let parent = self.pick_parent();
             let child = mutate(
                 &self.corpus[parent],
                 &self.corpus,
                 &self.dictionary,
                 &mut self.rng,
             );
-            if self.execute(child.clone(), &target) {
+            if let Some(features) = self.execute(child.clone(), &target)
+                && features.iter().any(|f| !self.features.contains(f))
+            {
+                let score = self.register(&features);
                 self.corpus.push(child);
+                self.scores.push(score);
             }
         }
+    }
+
+    /// Runs the target with sancov edge tracing, so each input's features are the edges it hit.
+    ///
+    /// Requires a build with the sancov instrumentation flags (see `fuzz::sancov`). Without them
+    /// the features are empty and the engine behaves like [`Engine::run`] with no feedback.
+    #[cfg(feature = "sancov")]
+    pub fn run_traced<F>(&mut self, iterations: u64, target: F)
+    where
+        F: Fn(&[u8]),
+    {
+        self.run(iterations, |data| super::sancov::trace(|| target(data)).1);
+    }
+
+    /// Chooses a parent index: the best-scoring of `TOURNAMENT` random corpus entries.
+    fn pick_parent(&mut self) -> usize {
+        let mut best = self.rng.below(self.corpus.len());
+        for _ in 1..TOURNAMENT {
+            let candidate = self.rng.below(self.corpus.len());
+            if self.scores[candidate] > self.scores[best] {
+                best = candidate;
+            }
+        }
+        best
+    }
+
+    /// Records that an input reached `features` and returns its rarity score.
+    ///
+    /// Each feature joins the seen set, and its count goes up by one. The score is the sum of
+    /// `1 / count` over the features, taken after the increment.
+    fn register(&mut self, features: &[u64]) -> f64 {
+        let mut score = 0.0;
+        for &feature in features {
+            self.features.insert(feature);
+            let count = self.feature_counts.entry(feature).or_insert(0);
+            *count += 1;
+            score += 1.0 / f64::from(*count);
+        }
+        score
     }
 
     /// Current corpus, including seeds and kept mutants.
@@ -246,20 +309,15 @@ impl Engine {
         self.features.len()
     }
 
-    /// Runs one input. Returns true if it reported a feature not seen before.
-    fn execute<F>(&mut self, input: Vec<u8>, target: &F) -> bool
+    /// Runs one input. Returns the features it reported, or `None` if the target panicked (the
+    /// panic is recorded as a crash).
+    fn execute<F>(&mut self, input: Vec<u8>, target: &F) -> Option<Vec<u64>>
     where
         F: Fn(&[u8]) -> Vec<u64>,
     {
         self.executions += 1;
         match panic::catch_unwind(AssertUnwindSafe(|| target(&input))) {
-            Ok(features) => {
-                let mut new = false;
-                for feature in features {
-                    new |= self.features.insert(feature);
-                }
-                new
-            }
+            Ok(features) => Some(features),
             Err(payload) => {
                 if self.crash_inputs.insert(input.clone()) {
                     self.crashes.push(Failure {
@@ -267,7 +325,7 @@ impl Engine {
                         input,
                     });
                 }
-                false
+                None
             }
         }
     }
@@ -368,6 +426,20 @@ mod tests {
         assert!(engine.corpus().len() > 1);
         assert!(engine.features_seen() > 1);
         assert_eq!(engine.executions(), 501);
+    }
+
+    #[test]
+    fn parents_with_rare_features_are_chosen_more_often() {
+        let mut engine = Engine::new(5, vec![b"common".to_vec(), b"rare".to_vec()]);
+        // Feature 1 is shared by ten kept inputs, so entry 0 scores 1/10. Feature 2 is unique to
+        // entry 1, so it scores 1.
+        for _ in 0..9 {
+            engine.register(&[1]);
+        }
+        engine.scores[0] = engine.register(&[1]);
+        engine.scores[1] = engine.register(&[2]);
+        let picks = (0..1000).filter(|_| engine.pick_parent() == 1).count();
+        assert!(picks > 800, "rare entry picked {picks} of 1000 times");
     }
 
     #[test]

@@ -29,6 +29,23 @@ fn parse(data: &[u8]) {
 }
 
 #[test]
+fn run_traced_grows_the_corpus_from_edges() {
+    let _guard = tracing_guard();
+    let mut engine = Engine::new(11, vec![b"x".to_vec()]);
+    engine.run_traced(2_000, parse);
+    assert!(engine.executions() >= 2_001);
+    if sancov::is_instrumented() {
+        assert!(
+            engine.features_seen() > 1,
+            "edges should be reported as features"
+        );
+        assert!(engine.corpus().len() > 1, "new edges should keep inputs");
+    } else {
+        assert_eq!(engine.features_seen(), 0);
+    }
+}
+
+#[test]
 fn deeper_inputs_exercise_more_edges() {
     let _guard = tracing_guard();
     let shallow = sancov::trace(|| parse(b"x")).1;
