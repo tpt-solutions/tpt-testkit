@@ -7,8 +7,8 @@ All notable changes to `tpt-testkit-cli` are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- `bench-summarize`: writes a JSON summary of criterion results, with an optional CSV (`--csv`).
-  Supports `--format text|json`.
+- `bench-summarize`: writes a JSON summary of tpt-benchmark results, with an optional CSV
+  (`--csv`). Reads the export named by `--results`. Supports `--format text|json`.
 - `bench-compare`: compares a current summary against a baseline. A benchmark regresses only when
   the slowdown exceeds both `--threshold-pct` (default 5%) and `--noise-sigmas` times the combined
   standard deviation (default 2). Supports `--format text|markdown|json` and `--strict`, which fails

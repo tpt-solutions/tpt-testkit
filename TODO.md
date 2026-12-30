@@ -31,7 +31,7 @@ Org: `tpt-solutions` (repository URLs and sibling-crate git deps).
 - [x] Milestone: golden coverage for the two parser repos — *tpt-doc (hl7v2, edi, fhir, xlsx, docx, ubl) and tpt-data-parsers (all 5) done and merged. Scoped to these for v1.0.0; tpt-doc-pdf/layout/sign and other org parser repos (tpt-text, tpt-raster, ...) are post-1.0 work*
 
 ## Phase 2 — Bench and CI (weeks 3–4)
-- [x] Criterion wrapper with standard group naming (`area/format/size`) and name validation
+- [x] tpt-benchmark wrapper with standard group naming (`area/format/size`) and name validation
 - [x] Machine-readable JSON + CSV summary output
 - [x] Baseline storage format and location
 - [x] CLI `bench-compare` subcommand: fail on >5% regression (threshold configurable, noise-aware)

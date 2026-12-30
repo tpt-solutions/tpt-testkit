@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Benchmarks run on [tpt-benchmark](https://github.com/tpt-solutions/tpt-benchmark) (pinned by
+  git revision) instead of criterion. `tpt_testkit::bench::bench_named` now returns a
+  `BenchDef` for `tpt_benchmark::runner::main`; benches use `harness = false` with that runner.
+- `bench-summarize` reads `target/tpt-benchmark/tpt-benchmark.json`. The `--criterion-dir` flag is
+  replaced by `--results`.
+- Golden text diffs are rendered by an in-house line diff. The `similar` dependency is removed.
+- `deny.toml` no longer allows Apache-2.0 on its own. Apache-2.0 is accepted only as part of
+  `Apache-2.0 OR MIT`, and git sources are limited to the tpt-benchmark repository.
+
 ### Added
 - `tpt-testkit-cli` moved to `clap`, with `--help` for every command. New commands:
   `harvest-crashes` (writes unknown crash groups as raw inputs for a regression corpus),

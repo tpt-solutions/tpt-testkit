@@ -90,7 +90,7 @@ the run with the base commit in CI:
 
 ```sh
 cargo bench -p your-crate --features tpt-testkit/bench
-tpt-testkit-cli bench-summarize --criterion-dir target/criterion --out target/tpt-bench/summary.json
+tpt-testkit-cli bench-summarize --results target/tpt-benchmark/tpt-benchmark.json --out target/tpt-bench/summary.json
 tpt-testkit-cli bench-compare --baseline base/summary.json --current target/tpt-bench/summary.json
 ```
 

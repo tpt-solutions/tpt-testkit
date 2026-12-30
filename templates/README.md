@@ -5,7 +5,7 @@ you can read them as examples and run them directly.
 
 | Template | Shows |
 | --- | --- |
-| [parser](parser/) | Golden test with a committed fixture, an in-process fuzz test, and a Criterion benchmark named `area/format/size`. |
+| [parser](parser/) | Golden test with a committed fixture, an in-process fuzz test, and a tpt-benchmark benchmark named `area/format/size`. |
 | [format](format/) | Property-based round-trip tests with `check_round_trip` and the `valid_utf8` generator. |
 | [numeric](numeric/) | Float-tolerant golden test with `tpt_assert_golden_float!`. |
 

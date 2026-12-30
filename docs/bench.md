@@ -1,8 +1,8 @@
 # Benchmarks
 
-Benchmarks use [criterion](https://docs.rs/criterion) through `tpt_testkit::bench`. The
-`tpt-testkit-cli` tool turns criterion's output into summaries and compares them, and CI uses that
-to block regressions on pull requests.
+Benchmarks use [tpt-benchmark](https://github.com/tpt-solutions/tpt-benchmark) through
+`tpt_testkit::bench`. The `tpt-testkit-cli` tool turns its JSON export into summaries and compares
+them, and CI uses that to block regressions on pull requests.
 
 ## Naming
 
@@ -11,22 +11,34 @@ lowercase and matches `[a-z0-9][a-z0-9_-]*`. Register benchmarks with `bench_nam
 an invalid name, so CI never sees a name it cannot track.
 
 ```rust
+use std::process::ExitCode;
+use tpt_benchmark::{Config, LayerKind, Summary, WallClock, measure};
 use tpt_testkit::bench::bench_named;
 
-fn parse_json(c: &mut Criterion) {
-    bench_named(c, "parse/json/small", |b| b.iter(|| parse(black_box(INPUT))));
+fn parse_json_small(_: LayerKind, config: &Config) -> Option<Summary> {
+    Some(measure(config, WallClock::new(), |b| b.iter(|| parse(black_box(INPUT)))))
+}
+
+fn main() -> ExitCode {
+    tpt_benchmark::runner::main(&[bench_named("parse/json/small", parse_json_small)])
 }
 ```
+
+Declare the target in `Cargo.toml` with `harness = false`.
 
 ## Running
 
 ```sh
 cargo bench -p your-crate --features tpt-testkit/bench
-tpt-testkit-cli bench-summarize --criterion-dir target/criterion --out target/tpt-bench/summary.json
+tpt-testkit-cli bench-summarize --results target/tpt-benchmark/tpt-benchmark.json --out target/tpt-bench/summary.json
 ```
 
-`bench-summarize` reads the latest run (`new/`) of every benchmark. It fails if no results exist or
-if a name appears twice.
+tpt-benchmark writes its export to `target/tpt-benchmark/` under the package directory that
+`cargo bench` runs in, which is the package root and not the workspace root. In this repository the
+export is `crates/tpt-testkit/target/tpt-benchmark/tpt-benchmark.json`.
+
+`bench-summarize` reads the wall-clock results of every benchmark in the tpt-benchmark export. It
+fails if no results exist, the export schema is not version 2, or a name appears twice.
 
 ## Summary format
 

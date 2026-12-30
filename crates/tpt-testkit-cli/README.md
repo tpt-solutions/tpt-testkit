@@ -26,15 +26,16 @@ Or run it from a checkout of the repository with `cargo run -p tpt-testkit-cli -
 
 ### `bench-summarize`
 
-Reads criterion output and writes a summary of every benchmark.
+Reads the tpt-benchmark JSON export (schema version 2) and writes a summary of every benchmark's
+wall-clock result.
 
 ```sh
 cargo bench -p your-crate --features tpt-testkit/bench
-tpt-testkit-cli bench-summarize --criterion-dir target/criterion --out target/tpt-bench/summary.json
+tpt-testkit-cli bench-summarize --results target/tpt-benchmark/tpt-benchmark.json --out target/tpt-bench/summary.json
 ```
 
 ```text
-tpt-testkit-cli bench-summarize --criterion-dir <dir> --out <summary.json> [--csv <file>]
+tpt-testkit-cli bench-summarize --results <tpt-benchmark.json> --out <summary.json> [--csv <file>]
                 [--format text|json]
 ```
 
@@ -166,7 +167,7 @@ Every command that prints JSON has a schema in the repository's `schemas/` direc
 ```yaml
 - name: Compare benchmarks against baseline
   run: |
-    tpt-testkit-cli bench-summarize --criterion-dir target/criterion \
+    tpt-testkit-cli bench-summarize --results target/tpt-benchmark/tpt-benchmark.json \
       --out target/tpt-bench/summary.json
     tpt-testkit-cli bench-compare --baseline baseline/summary.json \
       --current target/tpt-bench/summary.json --format markdown --strict

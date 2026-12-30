@@ -23,7 +23,7 @@ The crate is distributed through git, not crates.io.
 | Feature | Default | What it enables |
 | --- | --- | --- |
 | `golden` | yes | Golden fixture files: text, binary and float-tolerant comparison, with readable diffs. |
-| `bench` | no | Criterion wrapper with validated `area/format/size` names, warm-up and cache-clearing helpers. |
+| `bench` | no | tpt-benchmark wrapper with validated `area/format/size` names, warm-up and cache-clearing helpers. |
 | `fuzz` | no | In-process fuzz engine, corpus I/O, crash minimization and dedup, dictionaries, malformed-input generators. |
 | `sancov` | no | Edge-coverage feedback from nightly sancov instrumentation. Implies `fuzz`. Linux only in CI. |
 | `suite` | no | Compatibility-suite manifests, SHA-256 verification, shared cache, offline mode, and `tpt_suite_tests!`. |
@@ -69,19 +69,24 @@ diff (text and binary) or a list of mismatched paths (float). Details are in
 ### Benchmarks
 
 ```rust
-use criterion::Criterion;
 use std::hint::black_box;
+use std::process::ExitCode;
+use tpt_benchmark::{Config, LayerKind, Summary, WallClock, measure};
 use tpt_testkit::bench::bench_named;
 
-fn parse_json(c: &mut Criterion) {
-    bench_named(c, "parse/json/small", |b| b.iter(|| parse(black_box(INPUT))));
+fn parse_json_small(_: LayerKind, config: &Config) -> Option<Summary> {
+    Some(measure(config, WallClock::new(), |b| b.iter(|| parse(black_box(INPUT)))))
+}
+
+fn main() -> ExitCode {
+    tpt_benchmark::runner::main(&[bench_named("parse/json/small", parse_json_small)])
 }
 ```
 
 `bench_named` panics on an invalid name, so CI never receives a benchmark it cannot track. Each
 segment matches `[a-z0-9][a-z0-9_-]*`. See
 [docs/bench.md](https://github.com/tpt-solutions/tpt-testkit/blob/master/docs/bench.md), and
-the `tpt-testkit-cli` crate for turning criterion output into summaries and comparing them.
+the `tpt-testkit-cli` crate for turning the tpt-benchmark export into summaries and comparing them.
 
 ### Fuzzing
 
