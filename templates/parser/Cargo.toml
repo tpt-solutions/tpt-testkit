@@ -10,7 +10,6 @@ publish = false
 # Pin tpt-testkit to a release tag once one exists. `tpt-testkit-cli init --path` writes a local
 # path here instead.
 tpt-testkit = { {{tpt_testkit_source}}, features = ["golden", "fuzz", "bench"] }
-criterion = "0.7"
 
 [[bench]]
 name = "parse"

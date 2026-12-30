@@ -47,11 +47,11 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Reads criterion output and writes a benchmark summary (and optionally a CSV).
+    /// Reads tpt-benchmark results and writes a benchmark summary (and optionally a CSV).
     BenchSummarize {
-        /// Criterion output directory, usually `target/criterion`.
+        /// tpt-benchmark JSON export, usually `target/tpt-benchmark/tpt-benchmark.json`.
         #[arg(long)]
-        criterion_dir: PathBuf,
+        results: PathBuf,
         /// Where to write the JSON summary.
         #[arg(long)]
         out: PathBuf,
@@ -153,13 +153,13 @@ fn main() -> ExitCode {
 fn run(command: Command) -> Result<ExitCode, String> {
     match command {
         Command::BenchSummarize {
-            criterion_dir,
+            results,
             out,
             csv,
             format,
         } => {
             reject(format, &[Format::Text, Format::Json], "bench-summarize")?;
-            summarize(&criterion_dir, &out, csv.as_deref(), format)
+            summarize(&results, &out, csv.as_deref(), format)
         }
         Command::BenchCompare {
             baseline,
@@ -252,12 +252,12 @@ fn reject(format: Format, allowed: &[Format], command: &str) -> Result<(), Strin
 }
 
 fn summarize(
-    criterion_dir: &Path,
+    results: &Path,
     out: &Path,
     csv: Option<&Path>,
     format: Format,
 ) -> Result<ExitCode, String> {
-    let entries = summary::collect(criterion_dir)?;
+    let entries = summary::collect(results)?;
     let summary = Summary::new(entries);
     write(out, &summary.to_json())?;
     if let Some(csv) = csv {

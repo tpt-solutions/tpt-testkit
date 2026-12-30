@@ -1,5 +1,5 @@
-//! Benchmark summary: reads criterion output and writes the machine-readable JSON/CSV files
-//! that `bench-compare` consumes.
+//! Benchmark summary: reads the tpt-benchmark JSON export and writes the machine-readable
+//! JSON/CSV files that `bench-compare` consumes.
 //!
 //! Schema version 1 (`summary.json`):
 //!
@@ -95,21 +95,45 @@ impl Summary {
     }
 }
 
-/// Collects the latest run (`new/`) of every benchmark under a criterion output directory.
+/// Schema version of the tpt-benchmark JSON export this reader understands.
+pub const TPT_BENCHMARK_SCHEMA: u64 = 2;
+
+/// Layer whose timings are summarised. Other layers (allocations, hardware counters) are not
+/// part of `summary.json`.
+const WALL_CLOCK: &str = "WallClock";
+
+/// Reads a tpt-benchmark JSON export (`target/tpt-benchmark/tpt-benchmark.json`) and returns one
+/// wall-clock entry per benchmark.
 ///
 /// # Errors
 ///
-/// Returns a message when the directory cannot be read, a result is incomplete, two results
-/// share a name, or no results exist at all.
-pub fn collect(criterion_dir: &Path) -> Result<Vec<Entry>, String> {
-    let mut entries = Vec::new();
-    walk(criterion_dir, &mut entries)?;
-    if entries.is_empty() {
+/// Returns a message when the file cannot be read or parsed, the schema version is unsupported,
+/// a benchmark has no wall-clock result, two results share a name, or the file has no results.
+pub fn collect(results: &Path) -> Result<Vec<Entry>, String> {
+    let doc = read_json(results)?;
+    let schema = doc
+        .get("schema_version")
+        .and_then(serde_json::Value::as_u64);
+    if schema != Some(TPT_BENCHMARK_SCHEMA) {
         return Err(format!(
-            "no criterion results found under {} (run `cargo bench --features bench` first)",
-            criterion_dir.display()
+            "{}: unsupported tpt-benchmark schema {schema:?} (expected {TPT_BENCHMARK_SCHEMA})",
+            results.display()
         ));
     }
+    let benchmarks = doc
+        .get("benchmarks")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| format!("{} has no benchmarks array", results.display()))?;
+    if benchmarks.is_empty() {
+        return Err(format!(
+            "no benchmark results in {} (run `cargo bench --features bench` first)",
+            results.display()
+        ));
+    }
+    let entries = benchmarks
+        .iter()
+        .map(entry)
+        .collect::<Result<Vec<_>, _>>()?;
     let mut names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
     names.sort_unstable();
     if let Some(dup) = names.windows(2).find(|w| w[0] == w[1]) {
@@ -118,42 +142,28 @@ pub fn collect(criterion_dir: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
-fn walk(dir: &Path, out: &mut Vec<Entry>) -> Result<(), String> {
-    let read = fs::read_dir(dir).map_err(|e| format!("cannot read {}: {e}", dir.display()))?;
-    for item in read {
-        let path = item.map_err(|e| e.to_string())?.path();
-        if !path.is_dir() {
-            continue;
-        }
-        if path.file_name().and_then(|n| n.to_str()) == Some("new")
-            && path.join("benchmark.json").is_file()
-        {
-            out.push(read_result(&path)?);
-        } else {
-            walk(&path, out)?;
-        }
-    }
-    Ok(())
-}
-
-fn read_result(new_dir: &Path) -> Result<Entry, String> {
-    let meta = read_json(&new_dir.join("benchmark.json"))?;
-    let estimates = read_json(&new_dir.join("estimates.json"))?;
-    let name = meta
-        .get("full_id")
+fn entry(bench: &serde_json::Value) -> Result<Entry, String> {
+    let name = bench
+        .get("name")
         .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| format!("{} has no full_id", new_dir.display()))?;
-    let point = |key: &str| {
-        estimates
-            .get(key)
-            .and_then(|v| v.get("point_estimate"))
+        .ok_or("benchmark without a name")?;
+    let layers = bench
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| format!("{name}: no layers array"))?;
+    let wall = layers
+        .iter()
+        .find(|l| l.get("layer").and_then(serde_json::Value::as_str) == Some(WALL_CLOCK))
+        .ok_or_else(|| format!("{name}: no {WALL_CLOCK} layer"))?;
+    let number = |key: &str| {
+        wall.get(key)
             .and_then(serde_json::Value::as_f64)
-            .ok_or_else(|| format!("{name}: estimates.json is missing {key}.point_estimate"))
+            .ok_or_else(|| format!("{name}: {WALL_CLOCK} layer is missing a finite {key}"))
     };
     Ok(Entry {
         name: name.to_owned(),
-        mean_ns: point("mean")?,
-        std_dev_ns: point("std_dev")?,
+        mean_ns: number("mean")?,
+        std_dev_ns: number("std_dev")?,
     })
 }
 
@@ -200,5 +210,63 @@ mod tests {
     fn rejects_other_schema_versions() {
         let err = Summary::from_json(r#"{"schema": 99, "benchmarks": []}"#).unwrap_err();
         assert!(err.contains("unsupported summary schema 99"), "{err}");
+    }
+
+    fn export(dir: &Path, text: &str) -> std::path::PathBuf {
+        fs::create_dir_all(dir).unwrap();
+        let path = dir.join("tpt-benchmark.json");
+        fs::write(&path, text).unwrap();
+        path
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("tpt-cli-summary-{name}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn collect_reads_wall_clock_layer_of_each_benchmark() {
+        let path = export(
+            &scratch("ok"),
+            r#"{
+              "schema_version": 2,
+              "benchmarks": [
+                {"name": "golden/text/small", "layers": [
+                  {"layer": "Allocations", "mean": 0.0, "std_dev": 0.0},
+                  {"layer": "WallClock", "mean": 260.5, "std_dev": 10.25}
+                ]},
+                {"name": "golden/text/large", "layers": [
+                  {"layer": "WallClock", "mean": 78000.0, "std_dev": 3000.0}
+                ]}
+              ]
+            }"#,
+        );
+        let entries = collect(&path).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "golden/text/small");
+        assert_eq!(entries[0].mean_ns, 260.5);
+        assert_eq!(entries[0].std_dev_ns, 10.25);
+    }
+
+    #[test]
+    fn collect_rejects_empty_and_unsupported_exports() {
+        let empty = export(
+            &scratch("empty"),
+            r#"{"schema_version": 2, "benchmarks": []}"#,
+        );
+        assert!(
+            collect(&empty)
+                .unwrap_err()
+                .contains("no benchmark results")
+        );
+
+        let old = export(
+            &scratch("old"),
+            r#"{"schema_version": 1, "benchmarks": []}"#,
+        );
+        assert!(
+            collect(&old)
+                .unwrap_err()
+                .contains("unsupported tpt-benchmark schema")
+        );
     }
 }

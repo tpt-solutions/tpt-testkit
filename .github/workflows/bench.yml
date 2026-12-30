@@ -41,14 +41,14 @@ jobs:
         run: |
           cargo bench -p tpt-testkit --features bench --bench self_check
           ../head/target/release/tpt-testkit-cli bench-summarize \
-            --criterion-dir target/criterion --out target/tpt-bench/summary.json
+            --results crates/tpt-testkit/target/tpt-benchmark/tpt-benchmark.json --out target/tpt-bench/summary.json
 
       - name: Benchmark head
         working-directory: head
         run: |
           cargo bench -p tpt-testkit --features bench --bench self_check
           target/release/tpt-testkit-cli bench-summarize \
-            --criterion-dir target/criterion --out target/tpt-bench/summary.json \
+            --results crates/tpt-testkit/target/tpt-benchmark/tpt-benchmark.json --out target/tpt-bench/summary.json \
             --csv target/tpt-bench/summary.csv
 
       # A regression makes this step exit 1, which fails the job. The comment step still runs.
@@ -70,7 +70,7 @@ jobs:
             echo "::notice::Possible regression; re-measuring the head to confirm."
             cargo bench -p tpt-testkit --features bench --bench self_check
             target/release/tpt-testkit-cli bench-summarize \
-              --criterion-dir target/criterion --out target/tpt-bench/summary-rerun.json
+              --results crates/tpt-testkit/target/tpt-benchmark/tpt-benchmark.json --out target/tpt-bench/summary-rerun.json
             status=0
             compare target/tpt-bench/summary-rerun.json || status=$?
             if [ "$status" -eq 1 ]; then

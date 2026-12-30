@@ -1,16 +1,17 @@
-//! Reproducible benchmarking on top of [criterion](https://docs.rs/criterion).
+//! Reproducible benchmarking on top of [tpt-benchmark](https://github.com/tpt-solutions/tpt-benchmark).
 //!
 //! Every benchmark is named `area/format/size` (for example `parse/json/small`) so CI can track
 //! each metric over time. [`bench_named`] enforces that shape. Use [`validate_name`] to check
 //! names in tooling.
 //!
-//! Output is produced by criterion under `target/criterion/`. The `tpt-testkit-cli` tool turns
-//! that into the JSON/CSV summary and compares it against a baseline.
+//! Output is written by tpt-benchmark to `target/tpt-benchmark/tpt-benchmark.json`. The
+//! `tpt-testkit-cli` tool turns that into the JSON/CSV summary and compares it against a baseline.
 
 use std::fmt;
 use std::hint::black_box;
 
-use criterion::{Bencher, Criterion};
+// Re-exported so benchmark crates need only `tpt-testkit`, not `tpt-benchmark` directly.
+pub use tpt_benchmark::{BenchDef, Config, LayerKind, Summary, WallClock, measure, runner};
 
 /// Cache line size assumed when touching memory to evict caches.
 const CACHE_LINE: usize = 64;
@@ -85,19 +86,31 @@ fn is_valid_segment(segment: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
-/// Registers a benchmark under a validated `area/format/size` name.
+/// Registers a wall-clock benchmark under a validated `area/format/size` name.
+///
+/// `run` measures the benchmark under the layer it is given. Build the measurement with
+/// [`tpt_benchmark::measure`], passing the `Config` the runner supplies, for example:
+///
+/// ```ignore
+/// fn parse_json_small(_: LayerKind, config: &Config) -> Option<Summary> {
+///     let input = sample_json();
+///     Some(measure(config, WallClock::new(), |b| b.iter(|| parse(black_box(&input)))))
+/// }
+///
+/// fn main() -> ExitCode {
+///     tpt_benchmark::runner::main(&[bench_named("parse/json/small", parse_json_small)])
+/// }
+/// ```
 ///
 /// # Panics
 ///
 /// Panics if `name` fails [`validate_name`]. Names are fixed in source, so a bad name is a bug.
-pub fn bench_named<F>(c: &mut Criterion, name: &str, f: F)
-where
-    F: FnMut(&mut Bencher),
-{
+#[must_use]
+pub fn bench_named(name: &'static str, run: fn(LayerKind, &Config) -> Option<Summary>) -> BenchDef {
     if let Err(e) = validate_name(name) {
         panic!("invalid benchmark name {name:?}: {e}");
     }
-    c.bench_function(name, f);
+    BenchDef::new("", name, &[LayerKind::WallClock], run)
 }
 
 /// Runs `f` `iterations` times before measurement so caches, branch predictors and allocators
